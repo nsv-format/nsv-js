@@ -66,12 +66,26 @@ function escape(str) {
     .replace(/\n/g, '\\n');
 }
 
+// Bytes are carried as latin1 strings internally: lossless, one char per byte.
+// These must never reach the caller, convert back to Buffer first.
+function bytesToLatin1(bytes) {
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('latin1');
+}
+
+function latin1ToBuffer(str) {
+  return Buffer.from(str, 'latin1');
+}
+
 /**
- * Parse NSV string into array of arrays
- * @param {string} text - NSV formatted string
- * @returns {string[][]} Array of rows, each row is an array of cells
+ * Parse NSV into array of arrays
+ * @param {string|Uint8Array} text - NSV formatted string, or its raw bytes
+ * @returns {string[][]|Buffer[][]} Array of rows, each row is an array of cells;
+ *   cells are strings if given a string, Buffers if given bytes
  */
 function parse(text) {
+  if (ArrayBuffer.isView(text)) {
+    return parse(bytesToLatin1(text)).map(row => row.map(latin1ToBuffer));
+  }
   if (!text) {
     return [];
   }
@@ -109,17 +123,25 @@ function parse(text) {
 }
 
 /**
- * Serialize array of arrays to NSV string
- * @param {string[][]} data - Array of rows to serialize
- * @returns {string} NSV formatted string
+ * Serialize array of arrays to NSV
+ * @param {string[][]|Uint8Array[][]} data - Array of rows to serialize
+ * @returns {string|Buffer} NSV formatted string, or Buffer if the cells are bytes
  */
 function stringify(data) {
   // Use same algorithm as Python/Scala/Rust: build lines array
   const lines = [];
+  let strings = false;
+  let bytes = false;
 
   for (const row of data) {
     for (const cell of row) {
-      lines.push(escape(cell));
+      if (ArrayBuffer.isView(cell)) {
+        bytes = true;
+        lines.push(escape(bytesToLatin1(cell)));
+      } else {
+        strings = true;
+        lines.push(escape(cell));
+      }
     }
 
     // Empty string represents row terminator
@@ -128,13 +150,18 @@ function stringify(data) {
 
   // Trailing empty string makes join terminate every line, not just separate them
   lines.push('');
-  return lines.join('\n');
+  if (strings && bytes) {
+    throw new TypeError('Cannot mix string and Buffer cells, the encoding is ambiguous');
+  }
+  const text = lines.join('\n');
+  return bytes ? latin1ToBuffer(text) : text;
 }
 
 /**
  * Parse NSV from a readable stream or string
  * @param {NodeJS.ReadableStream|string} input - Stream or string to parse
- * @returns {Promise<string[][]>} Promise resolving to parsed data
+ * @returns {Promise<string[][]|Buffer[][]>} Promise resolving to parsed data;
+ *   cells are Buffers if the stream has no encoding set
  */
 async function read(input) {
   if (typeof input === 'string') {
@@ -147,12 +174,9 @@ async function read(input) {
   return new Promise((resolve, reject) => {
     input.on('data', chunk => chunks.push(chunk));
     input.on('end', () => {
-      // Handle both Buffer and string chunks
-      const text = chunks.map(chunk =>
-        typeof chunk === 'string' ? chunk : chunk.toString('latin1')
-      ).join('');
       try {
-        resolve(parse(text));
+        const isText = chunks.every(chunk => typeof chunk === 'string');
+        resolve(parse(isText ? chunks.join('') : Buffer.concat(chunks)));
       } catch (error) {
         reject(error);
       }
@@ -163,15 +187,15 @@ async function read(input) {
 
 /**
  * Serialize data to NSV and write to stream
- * @param {string[][]} data - Data to serialize
- * @param {NodeJS.WritableStream} output - Stream to write to
+ * @param {string[][]|Uint8Array[][]} data - Data to serialize
+ * @param {NodeJS.WritableStream} output - Stream to write to; its default encoding applies to strings
  * @returns {Promise<void>} Promise that resolves when writing is complete
  */
 async function write(data, output) {
   const text = stringify(data);
 
   return new Promise((resolve, reject) => {
-    output.write(text, 'utf8', (error) => {
+    output.write(text, (error) => {
       if (error) {
         reject(error);
       } else {
@@ -194,18 +218,20 @@ class Writer {
 
   /**
    * Write a single row
-   * @param {string[]} row - Array of cell values
+   * @param {(string|Uint8Array)[]} row - Array of cell values
    * @returns {Promise<void>}
    */
   async writeRow(row) {
     // Write each cell followed by newline
     for (const cell of row) {
-      this.stream.write(escape(cell) + '\n');
+      this.stream.write(ArrayBuffer.isView(cell)
+        ? latin1ToBuffer(escape(bytesToLatin1(cell)) + '\n')
+        : escape(cell) + '\n');
     }
 
     // Write row terminator (empty line)
     return new Promise((resolve, reject) => {
-      this.stream.write('\n', 'utf8', (error) => {
+      this.stream.write('\n', (error) => {
         if (error) {
           reject(error);
         } else {
@@ -217,7 +243,7 @@ class Writer {
 
   /**
    * Write multiple rows
-   * @param {string[][]} rows - Array of rows
+   * @param {(string|Uint8Array)[][]} rows - Array of rows
    * @returns {Promise<void>}
    */
   async writeRows(rows) {
@@ -229,6 +255,8 @@ class Writer {
 
 /**
  * Create a reader for incrementally reading NSV rows
+ *
+ * Cells are Buffers if the stream has no encoding set, strings otherwise
  */
 class Reader {
   /**
@@ -237,6 +265,7 @@ class Reader {
   constructor(input) {
     this.input = input;
     this._partial = '';
+    this._bytes = null; // whether chunks are bytes, unknown until the first one
     this._atLineStart = true;
     this._rowQueue = [];
     this._rowQueueHead = 0;
@@ -263,8 +292,13 @@ class Reader {
     // Otherwise set up stream handlers
     this.input.on('data', (chunk) => {
       try {
-        const text = typeof chunk === 'string' ? chunk : chunk.toString('latin1');
-        this._processChunk(text);
+        const bytes = typeof chunk !== 'string';
+        if (this._bytes === null) {
+          this._bytes = bytes;
+        } else if (this._bytes !== bytes) {
+          throw new TypeError('Cannot mix string and Buffer chunks, the encoding is ambiguous');
+        }
+        this._processChunk(bytes ? bytesToLatin1(chunk) : chunk);
       } catch (error) {
         this._error = error;
       }
@@ -299,14 +333,14 @@ class Reader {
       return;
     }
     for (const row of parse(this._partial + text.slice(0, end))) {
-      this._rowQueue.push(row);
+      this._rowQueue.push(this._bytes ? row.map(latin1ToBuffer) : row);
     }
     this._partial = end < text.length ? text.slice(end) : '';
   }
 
   /**
    * Read next row
-   * @returns {Promise<string[]|null>} Next row or null if no more rows
+   * @returns {Promise<string[]|Buffer[]|null>} Next row or null if no more rows
    */
   async readRow() {
     this._start();
@@ -334,7 +368,7 @@ class Reader {
 
   /**
    * Read all remaining rows
-   * @returns {Promise<string[][]>} All remaining rows
+   * @returns {Promise<string[][]|Buffer[][]>} All remaining rows
    */
   async readRows() {
     const rows = [];
@@ -357,12 +391,12 @@ class Reader {
 
   /**
    * Raw encoded text of the row in progress, as consumed so far
-   * @returns {string} The unparsed text; empty when there is none
+   * @returns {string|Buffer} The unparsed text, or bytes; empty when there is none
    */
   partial() {
     this._start();
 
-    return this._partial;
+    return this._bytes ? latin1ToBuffer(this._partial) : this._partial;
   }
 }
 

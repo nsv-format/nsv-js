@@ -43,12 +43,23 @@ for await (const row of reader) {
 
 The `Reader` parses incrementally as data arrives—it handles infinite streams and maintains bounded memory usage.
 
+**Encoding:** NSV does not prescribe one, and neither does this library.  
+Same as with `fs.readFile`, set an encoding to get strings, or omit it to get the cells as raw `Buffer`s:
+
+```javascript
+await nsv.read(fs.createReadStream('input.nsv', { encoding: 'utf8' })); // string cells
+await nsv.read(fs.createReadStream('input.nsv'));                       // Buffer cells
+```
+
+`parse` and `stringify` follow the same rule: strings in, strings out; Buffers in, Buffers out.  
+When writing, `Buffer` cells go out as they are, strings use the stream's default encoding (UTF-8, unless changed).
+
 **Stream API:**
 - `read(stream)` - read entire stream into memory as array
 - `write(data, stream)` - write entire array to stream
 - `reader.readRow()` - read next row (returns `null` when done)
 - `reader.readRows()` - read all remaining rows into array
-- `reader.partial()` - raw text of the row in progress
+- `reader.partial()` - raw text (or bytes) of the row in progress
 - `writer.writeRow(row)` - write a single row
 - `writer.writeRows(rows)` - write multiple rows
 
