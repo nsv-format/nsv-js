@@ -126,8 +126,9 @@ function stringify(data) {
     lines.push('');
   }
 
-  // Join all lines with newline
-  return lines.map(line => line + '\n').join('');
+  // Trailing empty string makes join terminate every line, not just separate them
+  lines.push('');
+  return lines.join('\n');
 }
 
 /**
