@@ -42,6 +42,60 @@ async function runTests() {
     console.log('✓ Basic parsing');
   }
 
+  // Buffers in, Buffers out
+  {
+    const allBytes = Buffer.from([...Array(256).keys()]);
+    const rows = [[allBytes, Buffer.alloc(0)], [], [Buffer.from('žluť')]];
+    const encoded = nsv.stringify(rows);
+    assertEqual(Buffer.isBuffer(encoded), true, 'stringify gives a Buffer');
+    assertEqual(nsv.parse(encoded), rows, 'Buffer round-trip');
+    assertEqual(nsv.parse(new Uint8Array(encoded)), rows, 'Uint8Array accepted');
+    assertEqual(nsv.parse(Buffer.alloc(0)), [], 'Empty Buffer');
+    assert.throws(() => nsv.stringify([['a', Buffer.from('b')]]), TypeError);
+    console.log('✓ Buffer cells round-trip byte for byte');
+  }
+
+  // write -> read, with and without an encoding
+  {
+    const { PassThrough } = require('stream');
+    const pipe = async (data, { writeAs, readAs } = {}) => {
+      const stream = new PassThrough();
+      if (writeAs) stream.setDefaultEncoding(writeAs);
+      if (readAs) stream.setEncoding(readAs);
+      await nsv.write(data, stream);
+      stream.end();
+      return stream;
+    };
+    const rows = [['žluť', ''], ['a\nb', '\\']];
+    const asBuffers = rows.map(row => row.map(cell => Buffer.from(cell)));
+
+    assertEqual(await nsv.read(await pipe(rows, { readAs: 'utf8' })), rows, 'read, utf8');
+    assertEqual(await nsv.read(await pipe(rows)), asBuffers, 'read, no encoding');
+    assertEqual(await nsv.read(await pipe(asBuffers, { readAs: 'utf8' })), rows, 'write Buffers');
+    assertEqual(await new nsv.Reader(await pipe(rows)).readRows(), asBuffers, 'Reader, no encoding');
+
+    const latin = [['é']];
+    assertEqual(await nsv.read(await pipe(latin, { writeAs: 'latin1' })), [[Buffer.from([0xe9])]],
+      'write uses the stream default encoding');
+    console.log('✓ Streams: strings with an encoding, Buffers without');
+  }
+
+  // Writer takes both, Reader refuses mixed chunks, partial() matches the chunks
+  {
+    const output = createWritableStream();
+    await new nsv.Writer(output).writeRow(['é', Buffer.from('ž\n'), Buffer.alloc(0)]);
+    assertEqual(output.getData(), 'é\nž\\n\n\\\n\n', 'Writer with mixed cells');
+
+    const mixed = () => Readable.from(['a\n', Buffer.from('b\n\n')]);
+    await assert.rejects(new nsv.Reader(mixed()).readRows(), TypeError);
+    await assert.rejects(nsv.read(mixed()), TypeError);
+
+    const reader = new nsv.Reader(Readable.from([Buffer.from('a\n\nž')]));
+    await reader.readRows();
+    assertEqual(reader.partial(), Buffer.from('ž'), 'partial() gives bytes');
+    console.log('✓ Mixed input and partial() with Buffers');
+  }
+
   // Test 2: Empty cells
   {
     const input = 'a\n\\\n\nb\nc\n';

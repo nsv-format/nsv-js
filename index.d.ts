@@ -33,33 +33,37 @@ export function spill<T>(sentinel: T, groups: T[][]): T[];
 export function unspill<T>(sentinel: T, sequence: T[]): T[][];
 
 /**
- * Parse NSV string into array of arrays
- * @param text - NSV formatted string
+ * Parse NSV into array of arrays
+ * @param text - NSV formatted string, or its raw bytes
  * @returns Array of rows, each row is an array of cells
  */
 export function parse(text: string): string[][];
+export function parse(bytes: Uint8Array): Buffer[][];
 
 /**
- * Serialize array of arrays to NSV string
+ * Serialize array of arrays to NSV
  * @param data - Array of rows to serialize
- * @returns NSV formatted string
+ * @returns NSV formatted string, or Buffer if the cells are bytes
  */
 export function stringify(data: string[][]): string;
+export function stringify(data: Uint8Array[][]): Buffer;
 
 /**
  * Parse NSV from a readable stream or string
+ *
+ * Cells are Buffers if the stream has no encoding set, use `read<Buffer>` then.
  * @param input - Stream or string to parse
  * @returns Promise resolving to parsed data
  */
-export function read(input: Readable | string): Promise<string[][]>;
+export function read<T extends string | Buffer = string>(input: Readable | string): Promise<T[][]>;
 
 /**
  * Serialize data to NSV and write to stream
  * @param data - Data to serialize
- * @param output - Stream to write to
+ * @param output - Stream to write to; its default encoding applies to strings
  * @returns Promise that resolves when writing is complete
  */
-export function write(data: string[][], output: Writable): Promise<void>;
+export function write(data: string[][] | Uint8Array[][], output: Writable): Promise<void>;
 
 /**
  * Writer for incrementally writing NSV rows
@@ -71,41 +75,43 @@ export class Writer {
    * Write a single row
    * @param row - Array of cell values
    */
-  writeRow(row: string[]): Promise<void>;
+  writeRow(row: (string | Uint8Array)[]): Promise<void>;
 
   /**
    * Write multiple rows
    * @param rows - Array of rows
    */
-  writeRows(rows: string[][]): Promise<void>;
+  writeRows(rows: (string | Uint8Array)[][]): Promise<void>;
 }
 
 /**
  * Reader for incrementally reading NSV rows
+ *
+ * Cells are Buffers if the stream has no encoding set, use `Reader<Buffer>` then.
  */
-export class Reader {
+export class Reader<T extends string | Buffer = string> {
   constructor(input: Readable | string);
 
   /**
    * Read next row
    * @returns Next row or null if no more rows
    */
-  readRow(): Promise<string[] | null>;
+  readRow(): Promise<T[] | null>;
 
   /**
    * Read all remaining rows
    * @returns All remaining rows
    */
-  readRows(): Promise<string[][]>;
+  readRows(): Promise<T[][]>;
 
   /**
    * Async iterator support
    */
-  [Symbol.asyncIterator](): AsyncIterableIterator<string[]>;
+  [Symbol.asyncIterator](): AsyncIterableIterator<T[]>;
 
   /**
    * Raw encoded text of the row in progress, as consumed so far
-   * @returns The unparsed text; empty when there is none
+   * @returns The unparsed text, or bytes; empty when there is none
    */
-  partial(): string;
+  partial(): string | Buffer;
 }

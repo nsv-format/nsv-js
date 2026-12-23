@@ -13,6 +13,7 @@ async function testChunkedReading() {
   let index = 0;
 
   const stream = new Readable({
+    encoding: 'utf8',
     read() {
       if (index < chunks.length) {
         this.push(chunks[index++]);
@@ -87,6 +88,7 @@ async function testInfiniteStream() {
 
   let rowIndex = 0;
   const stream = new Readable({
+    encoding: 'utf8',
     read() {
       if (rowIndex < dataRows.length) {
         const row = dataRows[rowIndex++];
@@ -132,6 +134,7 @@ async function testEmptyRows() {
   for (const { name, chunks } of cases) {
     let index = 0;
     const stream = new Readable({
+      encoding: 'utf8',
       read() {
         if (index < chunks.length) {
           this.push(chunks[index++]);
@@ -190,12 +193,11 @@ async function testBufferChunksAreBytes() {
 
   for (const { name, text } of cases) {
     const bytes = Buffer.from(text, 'utf8');
-    const expected = nsv.parse(bytes.toString('latin1'));
+    const expected = nsv.parse(bytes);
 
-    const recovered = expected.map(row =>
-      row.map(cell => Buffer.from(cell, 'latin1').toString('utf8')));
+    const recovered = expected.map(row => row.map(cell => cell.toString('utf8')));
     if (JSON.stringify(recovered) !== JSON.stringify(nsv.parse(text))) {
-      console.error(`✗ ${name}: latin1 transport is not byte-faithful`);
+      console.error(`✗ ${name}: Buffer cells are not byte-faithful`);
       console.error('  Expected:', nsv.parse(text));
       console.error('  Got:', recovered);
       process.exit(1);
@@ -218,7 +220,7 @@ async function testBufferChunksAreBytes() {
   {
     const text = 'a\\nb\n\né\u{1f389}\n\n';
     const bytes = Buffer.from(text, 'utf8');
-    const expected = nsv.parse(bytes.toString('latin1'));
+    const expected = nsv.parse(bytes);
     const escapeSplit = 2;
     const codePointSplit = bytes.length - 4;
     const chunks = [
