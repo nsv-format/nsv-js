@@ -111,10 +111,14 @@ For strings, these are drop-in replacements for their namesakes in the library:
 ```javascript
 export const escape = s => s === '' ? '\\' : s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
 
-// `\\` → `\`, `\n` → LF, dangling `\` → nothing, the rest is left as is
-export const unescape = s => s.includes('\\')
-  ? s.replace(/\\(\\|n|$)/g, (_, c) => c === 'n' ? '\n' : c)
-  : s;
+export function unescape(s) {
+  // Shortcuts for the most common cells: empty and with nothing to unescape
+  if (s === '\\') return '';
+  if (!s.includes('\\')) return s;
+
+  // `\\` → `\`, `\n` → LF, dangling `\` → nothing, the rest is left as is
+  return s.replace(/\\(\\|n|$)/g, (_, c) => c === 'n' ? '\n' : c);
+}
 
 export function parse(text) {
   const lines = text.split('\n');
