@@ -26,6 +26,7 @@ export function spill<T>(sentinel: T, groups: T[][]): T[];
 
 /**
  * Split a sequence on a sentinel into groups (inverse of spill).
+ * Elements after the last sentinel are discarded.
  * @param sentinel - The sentinel value to split on
  * @param sequence - The flat sequence to split
  * @returns The recovered groups
