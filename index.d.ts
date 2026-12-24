@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { Readable, Writable } from 'stream';
+import { Writable } from 'stream';
 
 /**
  * Escape string for NSV encoding
@@ -55,7 +55,7 @@ export function stringify(data: Uint8Array[][]): Buffer;
  * @param input - Stream or string to parse
  * @returns Promise resolving to parsed data
  */
-export function read<T extends string | Buffer = string>(input: Readable | string): Promise<T[][]>;
+export function read<T extends string | Buffer = string>(input: AsyncIterable<string | Uint8Array> | string): Promise<T[][]>;
 
 /**
  * Serialize data to NSV and write to stream
@@ -90,7 +90,7 @@ export class Writer {
  * Cells are Buffers if the stream has no encoding set, use `Reader<Buffer>` then.
  */
 export class Reader<T extends string | Buffer = string> {
-  constructor(input: Readable | string);
+  constructor(input: AsyncIterable<string | Uint8Array> | string);
 
   /**
    * Read next row

@@ -132,7 +132,7 @@ function stringify(data) {
 
 /**
  * Parse NSV from a readable stream or string
- * @param {NodeJS.ReadableStream|string} input - Stream or string to parse
+ * @param {AsyncIterable<string|Uint8Array>|string} input - Stream or string to parse
  * @returns {Promise<string[][]|Buffer[][]>} Promise resolving to parsed data;
  *   cells are Buffers if the stream has no encoding set
  */
@@ -141,21 +141,12 @@ async function read(input) {
     return parse(input);
   }
 
-  // Handle stream
   const chunks = [];
-
-  return new Promise((resolve, reject) => {
-    input.on('data', chunk => chunks.push(chunk));
-    input.on('end', () => {
-      try {
-        const isText = chunks.every(chunk => typeof chunk === 'string');
-        resolve(parse(isText ? chunks.join('') : Buffer.concat(chunks)));
-      } catch (error) {
-        reject(error);
-      }
-    });
-    input.on('error', reject);
-  });
+  for await (const chunk of input) {
+    chunks.push(chunk);
+  }
+  const isText = chunks.every(chunk => typeof chunk === 'string');
+  return parse(isText ? chunks.join('') : Buffer.concat(chunks));
 }
 
 /**
@@ -233,67 +224,40 @@ class Writer {
  */
 class Reader {
   /**
-   * @param {NodeJS.ReadableStream|string} input - Stream or string to read from
+   * @param {AsyncIterable<string|Uint8Array>|string} input - Stream or string to read from
    */
   constructor(input) {
-    this.input = input;
+    this._rows = this._parseRows(typeof input === 'string' ? [input] : input);
     this._partial = '';
     this._bytes = null; // whether chunks are bytes, unknown until the first one
     this._atLineStart = true;
-    this._rowQueue = [];
-    this._rowQueueHead = 0;
-    this._started = false;
-    this._ended = false;
-    this._error = null;
   }
 
   /**
-   * Start streaming if not already started
+   * Take chunks one by one, yield the rows each of them completes
    * @private
    */
-  _start() {
-    if (this._started) return;
-    this._started = true;
-
-    // If input is a string, process it directly
-    if (typeof this.input === 'string') {
-      this._processChunk(this.input);
-      this._ended = true;
-      return;
+  async *_parseRows(chunks) {
+    for await (const chunk of chunks) {
+      yield* this._processChunk(chunk);
     }
-
-    // Otherwise set up stream handlers
-    this.input.on('data', (chunk) => {
-      try {
-        const bytes = typeof chunk !== 'string';
-        if (this._bytes === null) {
-          this._bytes = bytes;
-        } else if (this._bytes !== bytes) {
-          throw new TypeError('Cannot mix string and Buffer chunks, the encoding is ambiguous');
-        }
-        this._processChunk(bytes ? bytesToLatin1(chunk) : chunk);
-      } catch (error) {
-        this._error = error;
-      }
-    });
-
-    this.input.on('end', () => {
-      this._ended = true;
-    });
-
-    this.input.on('error', (error) => {
-      this._error = error;
-    });
   }
 
   /**
-   * Process a chunk of text, extracting complete rows
+   * Process a chunk, returning the rows completed by it
    * @private
    */
-  _processChunk(text) {
-    if (text.length === 0) {
-      return;
+  _processChunk(chunk) {
+    if (chunk.length === 0) {
+      return [];
     }
+    const bytes = typeof chunk !== 'string';
+    if (this._bytes === null) {
+      this._bytes = bytes;
+    } else if (this._bytes !== bytes) {
+      throw new TypeError('Cannot mix string and Buffer chunks, the encoding is ambiguous');
+    }
+    const text = bytes ? bytesToLatin1(chunk) : chunk;
     let end = text.lastIndexOf('\n\n');
     if (end !== -1) {
       end += 2;
@@ -303,12 +267,11 @@ class Reader {
     this._atLineStart = text[text.length - 1] === '\n';
     if (end === -1) {
       this._partial += text;
-      return;
+      return [];
     }
-    for (const row of parse(this._partial + text.slice(0, end))) {
-      this._rowQueue.push(this._bytes ? row.map(latin1ToBuffer) : row);
-    }
-    this._partial = end < text.length ? text.slice(end) : '';
+    const rows = parse(this._partial + text.slice(0, end));
+    this._partial = text.slice(end);
+    return this._bytes ? rows.map(row => row.map(latin1ToBuffer)) : rows;
   }
 
   /**
@@ -316,27 +279,8 @@ class Reader {
    * @returns {Promise<string[]|Buffer[]|null>} Next row or null if no more rows
    */
   async readRow() {
-    this._start();
-
-    // Wait for a row to be available or stream to finish
-    while (this._rowQueueHead === this._rowQueue.length && !this._ended) {
-      if (this._error) throw this._error;
-      // Wait a tick for more data
-      await new Promise(resolve => setImmediate(resolve));
-    }
-
-    if (this._error) throw this._error;
-
-    if (this._rowQueueHead < this._rowQueue.length) {
-      const row = this._rowQueue[this._rowQueueHead++];
-      if (this._rowQueueHead === this._rowQueue.length) {
-        this._rowQueue = [];
-        this._rowQueueHead = 0;
-      }
-      return row;
-    }
-
-    return null;
+    const { done, value } = await this._rows.next();
+    return done ? null : value;
   }
 
   /**
@@ -367,8 +311,6 @@ class Reader {
    * @returns {string|Buffer} The unparsed text, or bytes; empty when there is none
    */
   partial() {
-    this._start();
-
     return this._bytes ? latin1ToBuffer(this._partial) : this._partial;
   }
 }
