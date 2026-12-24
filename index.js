@@ -20,35 +20,8 @@ function unescape(str) {
     return str;
   }
 
-  let result = '';
-  let i = 0;
-
-  while (i < str.length) {
-    if (str[i] === '\\') {
-      if (i + 1 < str.length) {
-        const next = str[i + 1];
-        if (next === '\\') {
-          result += '\\';
-          i += 2;
-        } else if (next === 'n') {
-          result += '\n';
-          i += 2;
-        } else {
-          // Unknown escape sequence - pass through literal backslash
-          result += str[i];
-          i += 1;
-        }
-      } else {
-        // Dangling backslash at end - strip it per spec
-        i += 1;
-      }
-    } else {
-      result += str[i];
-      i += 1;
-    }
-  }
-
-  return result;
+  // Unknown sequences are left as is, dangling backslash is stripped per spec
+  return str.replace(/\\(\\|n|$)/g, (_, char) => char === 'n' ? '\n' : char);
 }
 
 /**
