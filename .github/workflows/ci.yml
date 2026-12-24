@@ -30,6 +30,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+      with:
+        path: nsv-js
 
     - uses: actions/checkout@v7
       with:
@@ -38,7 +40,7 @@ jobs:
 
     - name: Run conformance tests
       run: |
-        ln -s "$PWD" /tmp/nsv-js  # where the helpers expect it
+        ln -s "$PWD/nsv-js" /tmp/nsv-js  # where the helpers expect it
         nsv-tests/scripts/conformance.sh
       env:
         NSV_ROUNDTRIP_DIR: node nsv-tests/.github/roundtrip/roundtrip.js
