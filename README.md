@@ -41,7 +41,13 @@ for await (const row of reader) {
 }
 ```
 
-The `Reader` parses incrementally as data arrives—it handles infinite streams and maintains bounded memory usage.
+The `Reader` parses incrementally as data arrives, and only takes more once you ask for it, so infinite streams are fine.  
+Any async iterable of chunks will do, including the web streams:
+
+```javascript
+const response = await fetch(url);
+const reader = new nsv.Reader(response.body.pipeThrough(new TextDecoderStream()));
+```
 
 **Encoding:** NSV does not prescribe one, and neither does this library.  
 Same as with `fs.readFile`, set an encoding to get strings, or omit it to get the cells as raw `Buffer`s:

@@ -263,6 +263,25 @@ async function testEveryChunking() {
   console.log(`✓ ${inputs.length} inputs match\n`);
 }
 
+// Test 7: Reader takes no more chunks than it needs
+async function testBackpressure() {
+  console.log('Test 7: Reader pulls chunks on demand');
+
+  let pulled = 0;
+  async function* endless() {
+    while (true) {
+      pulled++;
+      yield 'row\n\n';
+    }
+  }
+
+  const reader = new nsv.Reader(endless());
+  await reader.readRow();
+  await reader.readRow();
+  assert.strictEqual(pulled, 2);
+  console.log('✓ Two rows read, two chunks pulled\n');
+}
+
 // Run all tests
 (async () => {
   await testChunkedReading();
@@ -271,6 +290,7 @@ async function testEveryChunking() {
   await testEmptyRows();
   await testBufferChunksAreBytes();
   await testEveryChunking();
+  await testBackpressure();
   console.log('✓ All streaming tests passed!');
 })().catch(error => {
   console.error('✗ Test failed:', error);
