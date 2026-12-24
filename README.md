@@ -103,7 +103,7 @@ const data: string[][] = nsv.parse(text);
 ## Vendor
 
 The core NSV format is frozen by-design.  
-Unless you rely on ENSV features or are performance-aware, copying the naive implementation directly to your codebase may be the better way to handle NSV files.  
+Unless you rely on ENSV features or need raw bytes, copying the code below directly to your codebase may be the better way to handle NSV files.  
 Controllable code, controllable interfaces, zero chance of a supply-chain attack.
 
 For strings, these are drop-in replacements for their namesakes in the library:
