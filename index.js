@@ -59,8 +59,8 @@ function parse(text) {
   if (ArrayBuffer.isView(text)) {
     return parse(bytesToLatin1(text)).map(row => row.map(latin1ToBuffer));
   }
-  if (!text) {
-    return [];
+  if (typeof text !== 'string') {
+    throw new TypeError('Expected a string or a Buffer');
   }
 
   // Use same algorithm as Python/Scala/Rust implementations
@@ -111,9 +111,11 @@ function stringify(data) {
       if (ArrayBuffer.isView(cell)) {
         bytes = true;
         lines.push(escape(bytesToLatin1(cell)));
-      } else {
+      } else if (typeof cell === 'string') {
         strings = true;
         lines.push(escape(cell));
+      } else {
+        throw new TypeError('Cells must be strings or Buffers');
       }
     }
 
@@ -130,19 +132,20 @@ function stringify(data) {
   return bytes ? latin1ToBuffer(text) : text;
 }
 
+// Data given as a whole is a single chunk
+function toChunks(input) {
+  return typeof input === 'string' || ArrayBuffer.isView(input) ? [input] : input;
+}
+
 /**
- * Parse NSV from a readable stream or string
- * @param {AsyncIterable<string|Uint8Array>|string} input - Stream or string to parse
+ * Parse NSV from a readable stream, string, or Buffer
+ * @param {AsyncIterable<string|Uint8Array>|string|Uint8Array} input - Stream or data to parse
  * @returns {Promise<string[][]|Buffer[][]>} Promise resolving to parsed data;
  *   cells are Buffers if the stream has no encoding set
  */
 async function read(input) {
-  if (typeof input === 'string') {
-    return parse(input);
-  }
-
   const chunks = [];
-  for await (const chunk of input) {
+  for await (const chunk of toChunks(input)) {
     chunks.push(chunk);
   }
   const isText = chunks.every(chunk => typeof chunk === 'string');
@@ -215,10 +218,10 @@ class Writer {
  */
 class Reader {
   /**
-   * @param {AsyncIterable<string|Uint8Array>|string} input - Stream or string to read from
+   * @param {AsyncIterable<string|Uint8Array>|string|Uint8Array} input - Stream or data to read from
    */
   constructor(input) {
-    this._rows = this._parseRows(typeof input === 'string' ? [input] : input);
+    this._rows = this._parseRows(toChunks(input));
     this._partial = '';
     this._bytes = null; // whether chunks are bytes, unknown until the first one
     this._atLineStart = true;
