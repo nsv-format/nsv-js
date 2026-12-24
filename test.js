@@ -1,6 +1,6 @@
-const assert = require('assert');
-const { Readable, Writable } = require('stream');
-const nsv = require('./index');
+import assert from 'assert';
+import { PassThrough, Readable, Writable } from 'stream';
+import * as nsv from './index.js';
 
 // Test utilities
 function assertEqual(actual, expected, message) {
@@ -76,7 +76,6 @@ async function runTests() {
 
   // write -> read, with and without an encoding
   {
-    const { PassThrough } = require('stream');
     const pipe = async (data, { writeAs, readAs } = {}) => {
       const stream = new PassThrough();
       if (writeAs) stream.setDefaultEncoding(writeAs);

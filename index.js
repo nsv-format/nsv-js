@@ -357,7 +357,7 @@ function unspill(sentinel, sequence) {
 }
 
 // Export API
-module.exports = {
+export {
   parse,
   stringify,
   escape,

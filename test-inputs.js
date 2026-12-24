@@ -7,4 +7,4 @@ for (const input of inputs) {
   }
 }
 
-module.exports = inputs;
+export default inputs;

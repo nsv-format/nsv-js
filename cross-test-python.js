@@ -1,8 +1,8 @@
 // Compare parse and stringify against the Python implementation, on well-formed and malformed inputs alike
-const assert = require('assert');
-const { execFileSync } = require('child_process');
-const nsv = require('./index');
-const inputs = require('./test-inputs');
+import assert from 'assert';
+import { execFileSync } from 'child_process';
+import * as nsv from './index.js';
+import inputs from './test-inputs.js';
 
 const script = `
 import json, sys, nsv

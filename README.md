@@ -13,7 +13,7 @@ npm install @nsv-format/nsv
 ## Basic usage
 
 ```javascript
-const nsv = require('@nsv-format/nsv');
+import * as nsv from '@nsv-format/nsv';
 
 // Parse NSV text
 const data = nsv.parse('name\nemail\n\nAlice\nalice@example.com\n\n');
@@ -30,7 +30,7 @@ const text = nsv.stringify([['name', 'email'], ['Alice', 'alice@example.com']]);
 For large files, one can use `Reader` and `Writer` to process data incrementally without loading everything into memory:
 
 ```javascript
-const fs = require('fs');
+import fs from 'fs';
 
 const reader = new nsv.Reader(fs.createReadStream('input.nsv', { encoding: 'utf8' }));
 const writer = new nsv.Writer(fs.createWriteStream('output.nsv'));
@@ -70,6 +70,23 @@ When writing, `Buffer` cells go out as they are, strings use the stream's defaul
 - `reader.partial()` - raw text (or bytes) of the row in progress
 - `writer.writeRow(row)` - write a single row
 - `writer.writeRows(rows)` - write multiple rows
+
+## In the browser
+
+The library is a single ES module, so there is no need for a bundler:
+
+```html
+<script type="module">
+  import * as nsv from 'https://cdn.jsdelivr.net/npm/@nsv-format/nsv/index.js';
+
+  const response = await fetch('data.nsv');
+  const data = nsv.parse(await response.text());
+</script>
+```
+
+- Safari cannot iterate over web streams yet, `Reader` needs an adapter there, see [below](#vendor)
+- Raw bytes are only supported where `Buffer` is, decode them first
+- `write` and `Writer` are for Node streams
 
 ## Spill/unspill
 
