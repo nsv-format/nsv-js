@@ -24,6 +24,27 @@ jobs:
     - name: Run tests
       run: npm test
 
+  conformance:
+    name: nsv-tests conformance
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/checkout@v7
+      with:
+        repository: nsv-format/nsv-tests
+        path: nsv-tests
+
+    - name: Run conformance tests
+      run: |
+        ln -s "$PWD" /tmp/nsv-js  # where the helpers expect it
+        nsv-tests/scripts/conformance.sh
+      env:
+        NSV_ROUNDTRIP_DIR: node nsv-tests/.github/roundtrip/roundtrip.js
+        NSV_DECODE_CHECK: node nsv-tests/.github/decode-check/decode_check.js
+        NODE_OPTIONS: --max-old-space-size=4096
+
   cross-test-python:
     name: Cross-test vs Python (PyPI 0.2.4)
     runs-on: ubuntu-latest
