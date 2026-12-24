@@ -113,5 +113,5 @@ export class Reader<T extends string | Buffer = string> {
    * Raw encoded text of the row in progress, as consumed so far
    * @returns The unparsed text, or bytes; empty when there is none
    */
-  partial(): string | Buffer;
+  partial(): T;
 }
