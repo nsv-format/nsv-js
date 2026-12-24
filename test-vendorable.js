@@ -1,8 +1,8 @@
 // Check the vendorable code in README against the library
-const assert = require('assert');
-const fs = require('fs');
-const nsv = require('./index');
-const inputs = require('./test-inputs');
+import assert from 'assert';
+import fs from 'fs';
+import * as nsv from './index.js';
+import inputs from './test-inputs.js';
 
 const readme = fs.readFileSync('README.md', 'utf8');
 const [, code] = readme.match(/```javascript\n(export const escape[^]*?)```/);

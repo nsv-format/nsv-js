@@ -1,8 +1,8 @@
 // Test streaming with chunked data
-const assert = require('assert');
-const { Readable, Writable } = require('stream');
-const nsv = require('./index');
-const inputs = require('./test-inputs');
+import assert from 'assert';
+import { Readable, Writable } from 'stream';
+import * as nsv from './index.js';
+import inputs from './test-inputs.js';
 
 console.log('Testing true streaming behavior...\n');
 

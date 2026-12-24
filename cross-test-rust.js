@@ -1,7 +1,7 @@
-const nsv = require('./index');
-const { execSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
+import * as nsv from './index.js';
+import { execSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
 
 // Use NSV_RUST_VERSION env var if set, otherwise default to 0.0.13
 const nsvVersion = process.env.NSV_RUST_VERSION || '0.0.13';

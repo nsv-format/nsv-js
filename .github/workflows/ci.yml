@@ -11,7 +11,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [18.x, 20.x, 22.x]
+        node-version: [22.x, 24.x, 26.x]
 
     steps:
     - uses: actions/checkout@v7
@@ -30,6 +30,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+      with:
+        path: nsv-js
 
     - uses: actions/checkout@v7
       with:
@@ -38,7 +40,7 @@ jobs:
 
     - name: Run conformance tests
       run: |
-        ln -s "$PWD" /tmp/nsv-js  # where the helpers expect it
+        ln -s "$PWD/nsv-js" /tmp/nsv-js  # where the helpers expect it
         nsv-tests/scripts/conformance.sh
       env:
         NSV_ROUNDTRIP_DIR: node nsv-tests/.github/roundtrip/roundtrip.js
@@ -55,7 +57,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '20.x'
+        node-version: '24.x'
 
     - name: Set up Python
       uses: actions/setup-python@v7
@@ -81,7 +83,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '20.x'
+        node-version: '24.x'
 
     - name: Set up Rust
       uses: dtolnay/rust-toolchain@stable
