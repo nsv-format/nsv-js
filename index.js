@@ -330,6 +330,7 @@ function spill(sentinel, groups) {
 
 /**
  * Split a sequence on a sentinel into groups (inverse of spill).
+ * Elements after the last sentinel are discarded.
  *
  * unspill('', ['a', 'b', '', 'c', '']) → [['a', 'b'], ['c']]
  *
@@ -348,10 +349,6 @@ function unspill(sentinel, sequence) {
     } else {
       current.push(element);
     }
-  }
-  // Any remaining elements form an unterminated group
-  if (current.length > 0 || groups.length === 0) {
-    groups.push(current);
   }
   return groups;
 }
