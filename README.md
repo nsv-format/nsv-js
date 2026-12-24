@@ -41,6 +41,8 @@ for await (const row of reader) {
 }
 ```
 
+The `Writer` waits only when the stream is full, so failures may come after `writeRow` is done: listen to the stream's `error` event.
+
 The `Reader` parses incrementally as data arrives, and only takes more once you ask for it, so infinite streams are fine.  
 Any async iterable of chunks will do, including the web streams:
 

@@ -182,33 +182,24 @@ class Writer {
 
   /**
    * Write a single row
-   * @param {(string|Uint8Array)[]} row - Array of cell values
-   * @returns {Promise<void>}
+   * @param {string[]|Uint8Array[]} row - Array of cell values
+   * @returns {Promise<void>} Promise that resolves when the stream can take more
    */
   async writeRow(row) {
-    // Write each cell followed by newline
-    for (const cell of row) {
-      this.stream.write(ArrayBuffer.isView(cell)
-        ? latin1ToBuffer(escape(bytesToLatin1(cell)) + '\n')
-        : escape(cell) + '\n');
-    }
+    const text = stringify([row]);
 
-    // Write row terminator (empty line)
     return new Promise((resolve, reject) => {
-      this.stream.write('\n', (error) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      });
+      const hasRoom = this.stream.write(text, error => error ? reject(error) : resolve());
+      if (hasRoom) {
+        resolve();
+      }
     });
   }
 
   /**
    * Write multiple rows
-   * @param {(string|Uint8Array)[][]} rows - Array of rows
-   * @returns {Promise<void>}
+   * @param {string[][]|Uint8Array[][]} rows - Array of rows
+   * @returns {Promise<void>} Promise that resolves when the stream can take more
    */
   async writeRows(rows) {
     for (const row of rows) {

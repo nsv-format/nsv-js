@@ -318,6 +318,46 @@ async function testInterruptions() {
   console.log('✓ Nothing lost, reordered or swallowed\n');
 }
 
+// Test 9: Writer writes whole rows or nothing, waits when the stream is full, reports failures
+async function testWriter() {
+  console.log('Test 9: Writer with invalid rows, slow and failing streams');
+
+  let output = '';
+  let release;
+  const slow = new Writable({
+    highWaterMark: 8,
+    write(chunk, encoding, callback) {
+      output += chunk;
+      release = callback;
+    }
+  });
+  const writer = new nsv.Writer(slow);
+
+  await assert.rejects(writer.writeRow(['id', 5]), TypeError);
+  assert.strictEqual(output, '');
+
+  await writer.writeRow(['fits']); // resolves although nothing was released
+  let done = false;
+  const blocked = writer.writeRow(['too much']).then(() => { done = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.strictEqual(done, false);
+  release();
+  release();
+  await blocked;
+  assert.strictEqual(output, 'fits\n\ntoo much\n\n');
+
+  const failing = new Writable({
+    write(chunk, encoding, callback) {
+      setImmediate(callback, new Error('disk full'));
+    }
+  });
+  const failure = new Promise(resolve => failing.on('error', resolve));
+  await new nsv.Writer(failing).writeRow(['a']); // resolves, the failure comes later
+  assert.strictEqual((await failure).message, 'disk full');
+  await assert.rejects(new nsv.Writer(failing).writeRow(['b']));
+  console.log('✓ No partial rows, waits when needed, fails when broken\n');
+}
+
 // Run all tests
 (async () => {
   await testChunkedReading();
@@ -328,6 +368,7 @@ async function testInterruptions() {
   await testEveryChunking();
   await testBackpressure();
   await testInterruptions();
+  await testWriter();
   console.log('✓ All streaming tests passed!');
 })().catch(error => {
   console.error('✗ Test failed:', error);

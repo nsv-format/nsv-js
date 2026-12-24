@@ -80,11 +80,13 @@ async function runTests() {
     console.log('✓ Streams: strings with an encoding, Buffers without');
   }
 
-  // Writer takes both, Reader refuses mixed chunks, partial() matches the chunks
+  // Writer and Reader refuse to mix, partial() matches the chunks
   {
     const output = createWritableStream();
-    await new nsv.Writer(output).writeRow(['é', Buffer.from('ž\n'), Buffer.alloc(0)]);
-    assertEqual(output.getData(), 'é\nž\\n\n\\\n\n', 'Writer with mixed cells');
+    const writer = new nsv.Writer(output);
+    await assert.rejects(writer.writeRow(['é', Buffer.from('ž')]), TypeError);
+    await writer.writeRow([Buffer.from('ž\n'), Buffer.alloc(0)]);
+    assertEqual(output.getData(), 'ž\\n\n\\\n\n', 'Writer with Buffer cells');
 
     const mixed = () => Readable.from(['a\n', Buffer.from('b\n\n')]);
     await assert.rejects(new nsv.Reader(mixed()).readRows(), TypeError);
