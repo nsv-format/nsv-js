@@ -10,7 +10,7 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node test.js && node test-streaming.js"
+    "test": "node test.js && node test-streaming.js && node test-vendorable.js"
   },
   "repository": {
     "type": "git",

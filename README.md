@@ -104,3 +104,82 @@ The core NSV format is frozen by-design.
 Unless you rely on ENSV features or are performance-aware, copying the naive implementation directly to your codebase may be the better way to handle NSV files.  
 Controllable code, controllable interfaces, zero chance of a supply-chain attack.
 
+For strings, these are drop-in replacements for their namesakes in the library:
+
+```javascript
+export const escape = s => s === '' ? '\\' : s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+
+// `\\` → `\`, `\n` → LF, dangling `\` → nothing, the rest is left as is
+export const unescape = s => s.includes('\\')
+  ? s.replace(/\\(\\|n|$)/g, (_, c) => c === 'n' ? '\n' : c)
+  : s;
+
+export function parse(text) {
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop(); // LF terminates lines, split separates them
+
+  const rows = [];
+  let row = [];
+  for (const line of lines) {
+    if (line !== '') {
+      row.push(unescape(line));
+    } else {
+      rows.push(row);
+      row = [];
+    }
+  }
+  if (row.length > 0) rows.push(row); // unterminated final row
+  return rows;
+}
+
+export function stringify(rows) {
+  return rows.map(row => row.map(cell => escape(cell) + '\n').join('') + '\n').join('');
+}
+
+// Yields rows as they get completed, discards the unterminated final row.
+// Takes any async iterable of strings, chunk boundaries can be anywhere
+export async function* readRows(chunks) {
+  let rest = '';
+  let row = [];
+  for await (const chunk of chunks) {
+    const lines = chunk.split('\n');
+    lines[0] = rest + lines[0];
+    rest = lines.pop();
+    for (const line of lines) {
+      if (line !== '') {
+        row.push(unescape(line));
+      } else {
+        yield row;
+        row = [];
+      }
+    }
+  }
+}
+```
+
+If you don't need streaming, omit `readRows`. If you do, this is how to consume an API with it:
+
+```javascript
+const response = await fetch(url);
+for await (const row of readRows(response.body.pipeThrough(new TextDecoderStream()))) {
+  console.log(row);
+}
+```
+
+Safari cannot iterate over web streams yet, wrap the stream in this if you need to support it:
+
+```javascript
+async function* iterate(stream) {
+  const reader = stream.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+```
+
