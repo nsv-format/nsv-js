@@ -72,16 +72,16 @@ export class Writer {
   constructor(stream: Writable);
 
   /**
-   * Write a single row
+   * Write a single row, resolves when the stream can take more
    * @param row - Array of cell values
    */
-  writeRow(row: (string | Uint8Array)[]): Promise<void>;
+  writeRow(row: string[] | Uint8Array[]): Promise<void>;
 
   /**
-   * Write multiple rows
+   * Write multiple rows, resolves when the stream can take more
    * @param rows - Array of rows
    */
-  writeRows(rows: (string | Uint8Array)[][]): Promise<void>;
+  writeRows(rows: string[][] | Uint8Array[][]): Promise<void>;
 }
 
 /**
