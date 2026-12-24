@@ -254,21 +254,29 @@ class Reader {
    * @param {AsyncIterable<string|Uint8Array>|string} input - Stream or string to read from
    */
   constructor(input) {
-    this._chunks = typeof input === 'string' ? [input].values() : input[Symbol.asyncIterator]();
+    this._rows = this._parseRows(typeof input === 'string' ? [input] : input);
     this._partial = '';
     this._bytes = null; // whether chunks are bytes, unknown until the first one
     this._atLineStart = true;
-    this._rowQueue = [];
-    this._rowQueueHead = 0;
   }
 
   /**
-   * Process a chunk, extracting complete rows
+   * Take chunks one by one, yield the rows each of them completes
+   * @private
+   */
+  async *_parseRows(chunks) {
+    for await (const chunk of chunks) {
+      yield* this._processChunk(chunk);
+    }
+  }
+
+  /**
+   * Process a chunk, returning the rows completed by it
    * @private
    */
   _processChunk(chunk) {
     if (chunk.length === 0) {
-      return;
+      return [];
     }
     const bytes = typeof chunk !== 'string';
     if (this._bytes === null) {
@@ -286,12 +294,11 @@ class Reader {
     this._atLineStart = text[text.length - 1] === '\n';
     if (end === -1) {
       this._partial += text;
-      return;
+      return [];
     }
-    for (const row of parse(this._partial + text.slice(0, end))) {
-      this._rowQueue.push(this._bytes ? row.map(latin1ToBuffer) : row);
-    }
-    this._partial = end < text.length ? text.slice(end) : '';
+    const rows = parse(this._partial + text.slice(0, end));
+    this._partial = text.slice(end);
+    return this._bytes ? rows.map(row => row.map(latin1ToBuffer)) : rows;
   }
 
   /**
@@ -299,20 +306,8 @@ class Reader {
    * @returns {Promise<string[]|Buffer[]|null>} Next row or null if no more rows
    */
   async readRow() {
-    while (this._rowQueueHead === this._rowQueue.length) {
-      const { done, value } = await this._chunks.next();
-      if (done) {
-        return null;
-      }
-      this._processChunk(value);
-    }
-
-    const row = this._rowQueue[this._rowQueueHead++];
-    if (this._rowQueueHead === this._rowQueue.length) {
-      this._rowQueue = [];
-      this._rowQueueHead = 0;
-    }
-    return row;
+    const { done, value } = await this._rows.next();
+    return done ? null : value;
   }
 
   /**

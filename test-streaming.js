@@ -243,18 +243,27 @@ async function testBufferChunksAreBytes() {
   console.log('✓ Buffer chunks handled as bytes correctly\n');
 }
 
+// Every way to split the input into chunks
+function* chunkings(input) {
+  yield [input];
+  for (let i = 1; i < input.length; i++) {
+    for (const rest of chunkings(input.slice(i))) {
+      yield [input.slice(0, i), ...rest];
+    }
+  }
+}
+
 // Test 6: Reader yields the rows terminated so far and keeps the rest, however the input is chunked
 async function testEveryChunking() {
-  console.log('Test 6: Reader matches parse() for every short input and chunk size');
+  console.log('Test 6: Reader matches parse() for every chunking of every short input');
 
   for (const input of inputs) {
     // Everything up to the last empty line
     const terminated = input.match(/^([^]*\n)?\n|/)[0];
 
-    for (let size = 1; size <= input.length; size++) {
-      const chunks = input.match(new RegExp(`[^]{1,${size}}`, 'g'));
+    for (const chunks of chunkings(input)) {
       const reader = new nsv.Reader(Readable.from(chunks));
-      const context = `${JSON.stringify(input)} in chunks of ${size}`;
+      const context = `${JSON.stringify(input)} as ${JSON.stringify(chunks)}`;
 
       assert.deepStrictEqual(await reader.readRows(), nsv.parse(terminated), context);
       assert.strictEqual(reader.partial(), input.slice(terminated.length), context);
@@ -282,6 +291,33 @@ async function testBackpressure() {
   console.log('✓ Two rows read, two chunks pulled\n');
 }
 
+// Test 8: Reader stays consistent when not simply read to the end
+async function testInterruptions() {
+  console.log('Test 8: Concurrent reads, breaking off, stream errors');
+
+  const concurrent = new nsv.Reader(Readable.from(['a\n', '\nb\n', '\n']));
+  assert.deepStrictEqual(
+    await Promise.all([concurrent.readRow(), concurrent.readRow(), concurrent.readRow()]),
+    [['a'], ['b'], null]
+  );
+
+  const resumed = new nsv.Reader(Readable.from(['a\n\nb\n\n', 'c\n\n']));
+  for await (const row of resumed) {
+    break;
+  }
+  assert.deepStrictEqual(await resumed.readRows(), [['b'], ['c']]);
+
+  async function* failing() {
+    yield 'a\n\nb';
+    throw new Error('connection lost');
+  }
+  const failed = new nsv.Reader(failing());
+  assert.deepStrictEqual(await failed.readRow(), ['a']);
+  await assert.rejects(failed.readRow(), /connection lost/);
+  await assert.rejects(nsv.read(failing()), /connection lost/);
+  console.log('✓ Nothing lost, reordered or swallowed\n');
+}
+
 // Run all tests
 (async () => {
   await testChunkedReading();
@@ -291,6 +327,7 @@ async function testBackpressure() {
   await testBufferChunksAreBytes();
   await testEveryChunking();
   await testBackpressure();
+  await testInterruptions();
   console.log('✓ All streaming tests passed!');
 })().catch(error => {
   console.error('✗ Test failed:', error);
