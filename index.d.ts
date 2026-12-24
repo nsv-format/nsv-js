@@ -50,13 +50,13 @@ export function stringify(data: string[][]): string;
 export function stringify(data: Uint8Array[][]): Buffer;
 
 /**
- * Parse NSV from a readable stream or string
+ * Parse NSV from a readable stream, string, or Buffer
  *
  * Cells are Buffers if the stream has no encoding set, use `read<Buffer>` then.
- * @param input - Stream or string to parse
+ * @param input - Stream or data to parse
  * @returns Promise resolving to parsed data
  */
-export function read<T extends string | Buffer = string>(input: AsyncIterable<string | Uint8Array> | string): Promise<T[][]>;
+export function read<T extends string | Buffer = string>(input: AsyncIterable<string | Uint8Array> | string | Uint8Array): Promise<T[][]>;
 
 /**
  * Serialize data to NSV and write to stream
@@ -91,7 +91,7 @@ export class Writer {
  * Cells are Buffers if the stream has no encoding set, use `Reader<Buffer>` then.
  */
 export class Reader<T extends string | Buffer = string> {
-  constructor(input: AsyncIterable<string | Uint8Array> | string);
+  constructor(input: AsyncIterable<string | Uint8Array> | string | Uint8Array);
 
   /**
    * Read next row

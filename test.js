@@ -55,6 +55,25 @@ async function runTests() {
     console.log('✓ Buffer cells round-trip byte for byte');
   }
 
+  // Unsupported types are refused
+  {
+    for (const input of [undefined, null, 42, new ArrayBuffer(8), Readable.from(['a\n\n'])]) {
+      assert.throws(() => nsv.parse(input), /Expected a string or a Buffer/);
+    }
+    for (const cell of [undefined, null, 42, ['a']]) {
+      assert.throws(() => nsv.stringify([['a', cell]]), /Cells must be strings or Buffers/);
+    }
+    console.log('✓ Unsupported types are refused');
+  }
+
+  // read and Reader take whole Buffers, same as strings
+  {
+    const bytes = Buffer.from('a\nž\n\n');
+    assertEqual(await nsv.read(bytes), nsv.parse(bytes), 'read(Buffer)');
+    assertEqual(await new nsv.Reader(bytes).readRows(), nsv.parse(bytes), 'Reader(Buffer)');
+    console.log('✓ read and Reader take Buffers');
+  }
+
   // write -> read, with and without an encoding
   {
     const { PassThrough } = require('stream');
