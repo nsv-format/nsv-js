@@ -1,6 +1,8 @@
 // Test streaming with chunked data
+const assert = require('assert');
 const { Readable, Writable } = require('stream');
 const nsv = require('./index');
+const inputs = require('./test-inputs');
 
 console.log('Testing true streaming behavior...\n');
 
@@ -241,6 +243,26 @@ async function testBufferChunksAreBytes() {
   console.log('✓ Buffer chunks handled as bytes correctly\n');
 }
 
+// Test 6: Reader yields the rows terminated so far and keeps the rest, however the input is chunked
+async function testEveryChunking() {
+  console.log('Test 6: Reader matches parse() for every short input and chunk size');
+
+  for (const input of inputs) {
+    // Everything up to the last empty line
+    const terminated = input.match(/^([^]*\n)?\n|/)[0];
+
+    for (let size = 1; size <= input.length; size++) {
+      const chunks = input.match(new RegExp(`[^]{1,${size}}`, 'g'));
+      const reader = new nsv.Reader(Readable.from(chunks));
+      const context = `${JSON.stringify(input)} in chunks of ${size}`;
+
+      assert.deepStrictEqual(await reader.readRows(), nsv.parse(terminated), context);
+      assert.strictEqual(reader.partial(), input.slice(terminated.length), context);
+    }
+  }
+  console.log(`✓ ${inputs.length} inputs match\n`);
+}
+
 // Run all tests
 (async () => {
   await testChunkedReading();
@@ -248,6 +270,7 @@ async function testBufferChunksAreBytes() {
   await testInfiniteStream();
   await testEmptyRows();
   await testBufferChunksAreBytes();
+  await testEveryChunking();
   console.log('✓ All streaming tests passed!');
 })().catch(error => {
   console.error('✗ Test failed:', error);
