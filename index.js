@@ -33,6 +33,9 @@ function escape(str) {
   if (str === '') {
     return '\\';
   }
+  if (!str.includes('\\') && !str.includes('\n')) {
+    return str;
+  }
 
   return str
     .replace(/\\/g, '\\\\')
