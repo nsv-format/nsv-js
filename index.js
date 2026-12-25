@@ -236,7 +236,9 @@ class Reader {
    */
   async *_parseRows(chunks) {
     for await (const chunk of chunks) {
-      yield* this._processChunk(chunk);
+      for (const row of this._processChunk(chunk)) {
+        yield row; // yield* is slower, it awaits every row once more
+      }
     }
   }
 
@@ -294,13 +296,10 @@ class Reader {
   }
 
   /**
-   * Async iterator support
+   * Async iterator support, reading can be resumed after breaking off
    */
-  async *[Symbol.asyncIterator]() {
-    let row;
-    while ((row = await this.readRow()) !== null) {
-      yield row;
-    }
+  [Symbol.asyncIterator]() {
+    return { next: () => this._rows.next() };
   }
 
   /**

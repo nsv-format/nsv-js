@@ -108,7 +108,7 @@ export class Reader<T extends string | Buffer = string> {
   /**
    * Async iterator support
    */
-  [Symbol.asyncIterator](): AsyncIterableIterator<T[]>;
+  [Symbol.asyncIterator](): AsyncIterator<T[]>;
 
   /**
    * Raw encoded text of the row in progress, as consumed so far
