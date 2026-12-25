@@ -120,6 +120,10 @@ export function unescape(s) {
   return s.replace(/\\(\\|n|$)/g, (_, c) => c === 'n' ? '\n' : c);
 }
 
+// V8 does not copy long substrings, so any cell in use would keep all of the text in memory.
+// Taking a substring of a new string leaves only that one to refer to
+const detach = s => s.length < 13 ? s : (' ' + s).slice(1);
+
 export function parse(text) {
   const lines = text.split('\n');
   if (lines[lines.length - 1] === '') lines.pop(); // LF terminates lines, split separates them
@@ -128,7 +132,7 @@ export function parse(text) {
   let row = [];
   for (const line of lines) {
     if (line !== '') {
-      row.push(unescape(line));
+      row.push(detach(unescape(line)));
     } else {
       rows.push(row);
       row = [];
@@ -153,7 +157,7 @@ export async function* readRows(chunks) {
     rest = lines.pop();
     for (const line of lines) {
       if (line !== '') {
-        row.push(unescape(line));
+        row.push(detach(unescape(line)));
       } else {
         yield row;
         row = [];

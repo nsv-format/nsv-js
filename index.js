@@ -42,6 +42,13 @@ function escape(str) {
     .replace(/\n/g, '\\n');
 }
 
+// V8 does not copy substrings of 13+ characters, they refer to the original string.
+// A single cell in use would then keep all of the text it came from in memory.
+// Taking a substring of a new string leaves only that one to refer to.
+function detach(str) {
+  return str.length < 13 ? str : (' ' + str).slice(1);
+}
+
 // Bytes are carried as latin1 strings internally: lossless, one char per byte.
 // These must never reach the caller, convert back to Buffer first.
 function bytesToLatin1(bytes) {
@@ -75,7 +82,7 @@ function parse(text) {
     if (text[pos] === '\n') {
       if (pos - start >= 1) {
         // There's content before this newline - it's a cell
-        row.push(unescape(text.substring(start, pos)));
+        row.push(detach(unescape(text.substring(start, pos))));
       } else {
         // Empty line - row is complete
         data.push(row);
@@ -87,7 +94,7 @@ function parse(text) {
 
   // Handle any remaining content after the last newline
   if (start < text.length) {
-    row.push(unescape(text.substring(start)));
+    row.push(detach(unescape(text.substring(start))));
   }
 
   // Append final row if it has content
